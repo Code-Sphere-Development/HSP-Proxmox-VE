@@ -54,7 +54,7 @@ func TestManifest(t *testing.T) {
 			got[strings.TrimSpace(k)] = strings.TrimSpace(v)
 		}
 	}
-	want := map[string]string{"id": "proxmox", "name": "{de: Proxmox VE, en: Proxmox VE}", "version": "0.1.0", "protocol": "1",
+	want := map[string]string{"id": "proxmox", "name": "{de: Proxmox VE, en: Proxmox VE}", "version": "0.1.1", "protocol": "1",
 		"executable": "plugin-proxmox", "config_schema": "schema.json", "translations": "i18n"}
 	for k, v := range want {
 		if got[k] != v {
