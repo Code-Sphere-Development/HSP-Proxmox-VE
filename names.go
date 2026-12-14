@@ -20,7 +20,7 @@ func normalizeLocale(locale string) string {
 
 var textDE = map[string]string{
 	"online": "Online", "cpu": "CPU", "memory": "Arbeitsspeicher", "memory_used": "Arbeitsspeicher belegt",
-	"memory_total": "Arbeitsspeicher gesamt", "disk": "Festplatte", "disk_total": "Festplattengröße", "uptime": "Laufzeit",
+	"memory_total": "Arbeitsspeicher gesamt", "disk": "Festplatte", "disk_total": "Festplattengröße", "uptime": "Laufzeit", "cpu_cores": "CPU-Kerne", "version": "Proxmox-Version",
 	"running": "Läuft", "state": "Zustand",
 	"start": "Starten", "shutdown": "Herunterfahren", "stop": "Stoppen (hart)", "reboot": "Neustarten",
 	"used_percent": "Belegt", "used": "Belegt (GiB)", "total": "Größe",
@@ -35,7 +35,7 @@ var textDE = map[string]string{
 
 var textEN = map[string]string{
 	"online": "Online", "cpu": "CPU", "memory": "Memory", "memory_used": "Memory used",
-	"memory_total": "Memory total", "disk": "Disk", "disk_total": "Disk size", "uptime": "Uptime",
+	"memory_total": "Memory total", "disk": "Disk", "disk_total": "Disk size", "uptime": "Uptime", "cpu_cores": "CPU cores", "version": "Proxmox version",
 	"running": "Running", "state": "State",
 	"start": "Start", "shutdown": "Shut down", "stop": "Stop (hard)", "reboot": "Reboot",
 	"used_percent": "Used", "used": "Used (GiB)", "total": "Size",

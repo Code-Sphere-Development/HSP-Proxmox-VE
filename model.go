@@ -63,6 +63,8 @@ type builder struct {
 	m      model
 	locale string
 	cid    string
+
+	versions map[string]string
 }
 
 func (b *builder) t(key string) string { return text(b.locale, key) }
@@ -91,6 +93,14 @@ func hint(h string) func(*pluginsdk.Capability) {
 }
 
 func diag(c *pluginsdk.Capability) { c.Diagnostic = true }
+
+// onChange marks values that rarely change (reported only when they do).
+func onChange(c *pluginsdk.Capability) {
+	if c.Attributes == nil {
+		c.Attributes = map[string]any{}
+	}
+	c.Attributes["report_on_change"] = true
+}
 
 func labels(m map[string]string) func(*pluginsdk.Capability) {
 	return func(c *pluginsdk.Capability) {
@@ -126,8 +136,10 @@ func (b *builder) stateLabels() map[string]string {
 
 // buildModel turns /cluster/resources into devices, states and targets.
 // Templates are left out. Entries with unknown types are ignored.
-func buildModel(cid, locale string, res []resource) model {
-	b := &builder{m: model{states: map[string]report{}, targets: map[string]target{}}, locale: locale, cid: cid}
+// versions maps a node name to its Proxmox VE version (nodes without one are
+// missing).
+func buildModel(cid, locale string, res []resource, versions map[string]string) model {
+	b := &builder{m: model{states: map[string]report{}, targets: map[string]target{}}, locale: locale, cid: cid, versions: versions}
 	seenShared := map[string]bool{}
 	for _, r := range res {
 		switch r.Type {
@@ -179,6 +191,14 @@ func (b *builder) node(r resource) {
 	memTotal := b.cap(&dev, "memory_total", pluginsdk.TypeSensor, unit("GiB"), diag)
 	disk := b.cap(&dev, "disk", pluginsdk.TypeSensor, unit("%"))
 	up := b.cap(&dev, "uptime", pluginsdk.TypeSensor, unit("s"))
+	var cores, ver string
+	if r.MaxCPU >= 1 {
+		cores = b.cap(&dev, "cpu_cores", pluginsdk.TypeSensor, diag, onChange)
+	}
+	version := b.versions[r.Node]
+	if version != "" {
+		ver = b.cap(&dev, "version", pluginsdk.TypeSensor, diag, onChange)
+	}
 	b.m.devices = append(b.m.devices, dev)
 
 	isOn := r.Status == "online"
@@ -190,6 +210,12 @@ func (b *builder) node(r resource) {
 	b.set(memTotal, gib(float64(r.MaxMem)), live)
 	b.set(disk, percentOf(float64(r.Disk), float64(r.MaxDisk)), live && r.MaxDisk > 0)
 	b.set(up, math.Round(float64(r.Uptime)), live)
+	if cores != "" {
+		b.set(cores, math.Round(float64(r.MaxCPU)), true)
+	}
+	if ver != "" {
+		b.set(ver, version, true)
+	}
 }
 
 func (b *builder) guest(r resource) {
@@ -219,6 +245,10 @@ func (b *builder) guest(r resource) {
 	}
 	diskTotal := b.cap(&dev, "disk_total", pluginsdk.TypeSensor, unit("GiB"), diag)
 	up := b.cap(&dev, "uptime", pluginsdk.TypeSensor, unit("s"))
+	var cores string
+	if r.MaxCPU >= 1 {
+		cores = b.cap(&dev, "cpu_cores", pluginsdk.TypeSensor, diag, onChange)
+	}
 	for _, a := range powerActions {
 		id := b.cap(&dev, a, pluginsdk.TypeButton)
 		b.m.targets[id] = target{kind: kind, node: r.Node, vmid: vmid, action: a}
@@ -241,6 +271,9 @@ func (b *builder) guest(r resource) {
 	}
 	b.set(diskTotal, gib(float64(r.MaxDisk)), r.MaxDisk > 0)
 	b.set(up, math.Round(float64(r.Uptime)), true)
+	if cores != "" {
+		b.set(cores, math.Round(float64(r.MaxCPU)), true)
+	}
 }
 
 func (b *builder) storage(r resource) {

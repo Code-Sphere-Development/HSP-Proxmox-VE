@@ -23,8 +23,9 @@ type cluster struct {
 	mu        sync.Mutex
 	mdl       model
 	haveMdl   bool
-	version   string
-	failCode  string // "" while the last poll worked
+	versions  map[string]versionInfo // by node name; the last known value stays
+	cores     map[string]flexNum     // by node ID: cores of a node, which an offline node does not report
+	failCode  string                 // "" while the last poll worked
 	fastUntil time.Time
 	sentDev   map[string]string // device ID -> JSON of what was reported
 	sentState map[string]string // capability ID -> JSON of the last report
@@ -96,7 +97,8 @@ func (c *cluster) poll(ctx context.Context) {
 	c.h.mu.Lock()
 	locale := c.h.locale
 	c.h.mu.Unlock()
-	m := buildModel(c.rec.ID, locale, res)
+	c.rememberCores(res)
+	m := buildModel(c.rec.ID, locale, res, c.nodeVersions(pctx, res))
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.failCode != "" {
@@ -105,6 +107,64 @@ func (c *cluster) poll(ctx context.Context) {
 	}
 	c.mdl, c.haveMdl = m, true
 	c.apply(m)
+}
+
+// versionInfo is a node's Proxmox VE version and when it was read.
+type versionInfo struct {
+	v  string
+	at time.Time
+}
+
+// versionEvery is how often the version of a node is read again.
+const versionEvery = time.Hour
+
+// rememberCores keeps the core count of the nodes: an offline node reports no
+// figures, which must not change its description.  Only the polling
+// goroutine touches it.
+func (c *cluster) rememberCores(res []resource) {
+	if c.cores == nil {
+		c.cores = map[string]flexNum{}
+	}
+	for i := range res {
+		if res[i].Type != "node" {
+			continue
+		}
+		if res[i].MaxCPU >= 1 {
+			c.cores[res[i].Node] = res[i].MaxCPU
+		} else if v, ok := c.cores[res[i].Node]; ok {
+			res[i].MaxCPU = v
+		}
+	}
+}
+
+// nodeVersions returns the known version of every node. Online nodes are
+// asked when they have none yet or it is an hour old; a failed request keeps
+// the old value. Only the
+// polling goroutine touches the cache.
+func (c *cluster) nodeVersions(ctx context.Context, res []resource) map[string]string {
+	if c.versions == nil {
+		c.versions = map[string]versionInfo{}
+	}
+	out := map[string]string{}
+	for _, r := range res {
+		if r.Type != "node" || r.Node == "" {
+			continue
+		}
+		known, have := c.versions[r.Node]
+		if r.Status == "online" && (!have || time.Since(known.at) >= versionEvery) {
+			if v, err := c.api.NodeVersion(ctx, r.Node); err == nil && v != "" {
+				known, have = versionInfo{v, time.Now()}, true
+				c.versions[r.Node] = known
+			} else if have {
+				known.at = time.Now() // try again in an hour, not at every poll
+				c.versions[r.Node] = known
+			}
+		}
+		if have {
+			out[r.Node] = known.v
+		}
+	}
+	return out
 }
 
 // fail marks every known capability unavailable; the warning is logged once

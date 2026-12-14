@@ -40,6 +40,8 @@ func newPVE(t *testing.T) *pveServer {
 		switch r.URL.Path {
 		case "/api2/json/version":
 			w.Write([]byte(`{"data":{"version":"8.2.4","release":"8.2"}}`))
+		case "/api2/json/nodes/pve1/version":
+			w.Write([]byte(`{"data":{"version":"8.2.4","release":"8.2","repoid":"abc"}}`))
 		case "/api2/json/cluster/status":
 			w.Write([]byte(`{"data":[{"type":"cluster","name":"homelab"},{"type":"node","name":"pve1"}]}`))
 		case "/api2/json/cluster/resources":
@@ -82,6 +84,12 @@ func TestClientPinned(t *testing.T) {
 	}
 	if got := p.auth[0]; got != "PVEAPIToken="+testToken+"="+testSecret {
 		t.Errorf("Authorization = %q", got)
+	}
+	if nv, err := c.NodeVersion(context.Background(), "pve1"); err != nil || nv != "8.2.4" {
+		t.Errorf("node version = %q, %v", nv, err)
+	}
+	if _, err := c.NodeVersion(context.Background(), "../x"); err == nil {
+		t.Error("invalid node name accepted")
 	}
 	name, err := c.ClusterName(context.Background())
 	if err != nil || name != "homelab" {

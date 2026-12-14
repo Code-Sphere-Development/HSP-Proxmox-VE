@@ -110,6 +110,7 @@ func codeOf(err error) string {
 // api is what the plugin needs from a Proxmox VE connection (a seam for tests).
 type api interface {
 	Version(ctx context.Context) (string, error)
+	NodeVersion(ctx context.Context, node string) (string, error)
 	ClusterName(ctx context.Context) (string, error)
 	Resources(ctx context.Context) ([]resource, error)
 	Power(ctx context.Context, kind, node string, vmid int, action string) error
@@ -276,6 +277,20 @@ func (c *client) Version(ctx context.Context) (string, error) {
 	}
 	if v.Version == "" {
 		return "", errNotProxmox
+	}
+	return v.Version, nil
+}
+
+// NodeVersion is the Proxmox VE version of one node ("8.2.4").
+func (c *client) NodeVersion(ctx context.Context, node string) (string, error) {
+	if !nodeRe.MatchString(node) {
+		return "", errors.New("invalid node name")
+	}
+	var v struct {
+		Version string `json:"version"`
+	}
+	if err := c.call(ctx, http.MethodGet, "/nodes/"+node+"/version", &v); err != nil {
+		return "", err
 	}
 	return v.Version, nil
 }

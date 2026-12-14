@@ -90,6 +90,7 @@ type fakeAPI struct {
 	powered   []string
 	powerErr  error
 	versionOK bool
+	nodeVer   map[string]string
 }
 
 func (f *fakeAPI) Version(context.Context) (string, error) {
@@ -99,6 +100,15 @@ func (f *fakeAPI) Version(context.Context) (string, error) {
 		return "", f.err
 	}
 	return "8.2.4", nil
+}
+
+func (f *fakeAPI) NodeVersion(_ context.Context, node string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return "", f.err
+	}
+	return f.nodeVer[node], nil
 }
 
 func (f *fakeAPI) ClusterName(context.Context) (string, error) {
@@ -172,7 +182,7 @@ func addPVE(t *testing.T, h *handler, host string) map[string]any {
 }
 
 func TestPollReportsDevicesAndStates(t *testing.T) {
-	f := &fakeAPI{res: fixtureResources(t), name: "homelab"}
+	f := &fakeAPI{res: fixtureResources(t), name: "homelab", nodeVer: map[string]string{"pve1": "8.2.4"}}
 	h, sink := testHandler(t, f)
 	out := addPVE(t, h, "pve1")
 	if out["name"] != "homelab" || out["url"] != "https://pve1:8006" {
@@ -189,6 +199,12 @@ func TestPollReportsDevicesAndStates(t *testing.T) {
 	}
 	if r := sink.state(id + "-n-pve2/cpu"); r.avail != pluginsdk.Unavailable {
 		t.Errorf("offline node cpu %+v", r)
+	}
+	if r := sink.state(id + "-n-pve1/cpu_cores"); r.avail != pluginsdk.Available || r.value["value"] != 8.0 {
+		t.Errorf("node cores %+v", r)
+	}
+	if r := sink.state(id + "-n-pve1/version"); r.avail != pluginsdk.Available || r.value["value"] != "8.2.4" {
+		t.Errorf("node version %+v", r)
 	}
 	// A second identical poll reports nothing new.
 	n := sink.nState

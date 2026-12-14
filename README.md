@@ -10,8 +10,8 @@ Plugin-ID: `proxmox`
 
 | Gerät | Fähigkeiten |
 |---|---|
-| Knoten | Online (Konnektivität), CPU %, Arbeitsspeicher % und GiB, Festplatte % (Root-Dateisystem), Laufzeit; Gesamt-RAM als Diagnose |
-| VM / Container | Läuft (an/aus), Zustand (running, stopped, paused …), CPU %, Arbeitsspeicher % und GiB, Laufzeit, Festplatte % (nur Container), Schaltflächen **Starten**, **Herunterfahren**, **Stoppen (hart)**, **Neustarten**; Gesamt-RAM und Plattengröße als Diagnose |
+| Knoten | Online (Konnektivität), CPU %, Arbeitsspeicher % und GiB, Festplatte % (Root-Dateisystem), Laufzeit; Gesamt-RAM, CPU-Kerne und Proxmox-Version als Diagnose |
+| VM / Container | Läuft (an/aus), Zustand (running, stopped, paused …), CPU %, Arbeitsspeicher % und GiB, Laufzeit, Festplatte % (nur Container), Schaltflächen **Starten**, **Herunterfahren**, **Stoppen (hart)**, **Neustarten**; Gesamt-RAM, Plattengröße und CPU-Kerne als Diagnose |
 | Speicher | Verfügbar (Konnektivität), belegt % und GiB; Größe als Diagnose. Gemeinsame Speicher (shared) erscheinen einmal, lokale je Knoten |
 
 Vorlagen (Templates) werden ausgelassen. Ein ausgefallener Knoten zeigt „offline“, seine Messwerte sind „nicht

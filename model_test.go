@@ -29,7 +29,7 @@ func deviceByID(m model, id string) (pluginsdk.Device, bool) {
 }
 
 func TestBuildModelDevices(t *testing.T) {
-	m := buildModel("abc", "de", fixtureResources(t))
+	m := buildModel("abc", "de", fixtureResources(t), nil)
 	var ids []string
 	for _, d := range m.devices {
 		ids = append(ids, d.ExternalID+"="+d.Name)
@@ -49,7 +49,7 @@ func TestBuildModelDevices(t *testing.T) {
 func state(m model, id string) report { return m.states[id] }
 
 func TestBuildModelNode(t *testing.T) {
-	m := buildModel("abc", "de", fixtureResources(t))
+	m := buildModel("abc", "de", fixtureResources(t), nil)
 	n := "pve-abc-n-pve1/"
 	if r := state(m, n+"online"); r.avail != pluginsdk.Available || r.value["on"] != true {
 		t.Errorf("online %+v", r)
@@ -91,7 +91,7 @@ func capOf(d pluginsdk.Device, key string) pluginsdk.Capability {
 }
 
 func TestBuildModelGuests(t *testing.T) {
-	m := buildModel("abc", "en", fixtureResources(t))
+	m := buildModel("abc", "en", fixtureResources(t), nil)
 	vm := "pve-abc-qemu-100/"
 	if r := state(m, vm+"running"); r.value["on"] != true {
 		t.Errorf("running %+v", r)
@@ -128,7 +128,7 @@ func TestBuildModelGuests(t *testing.T) {
 	if labels["stopped"] != "Stopped" || labels["running"] != "Running" {
 		t.Errorf("labels %v", labels)
 	}
-	de := buildModel("abc", "de", fixtureResources(t))
+	de := buildModel("abc", "de", fixtureResources(t), nil)
 	dd, _ := deviceByID(de, "pve-abc-qemu-100")
 	if dd.Model != "Virtuelle Maschine" || capOf(dd, "state").Attributes["value_labels"].(map[string]string)["stopped"] != "Gestoppt" {
 		t.Errorf("de names: %+v", dd.Model)
@@ -136,7 +136,7 @@ func TestBuildModelGuests(t *testing.T) {
 }
 
 func TestBuildModelButtons(t *testing.T) {
-	m := buildModel("abc", "de", fixtureResources(t))
+	m := buildModel("abc", "de", fixtureResources(t), nil)
 	d, _ := deviceByID(m, "pve-abc-lxc-200")
 	var buttons []string
 	for _, c := range d.Capabilities {
@@ -160,7 +160,7 @@ func TestBuildModelButtons(t *testing.T) {
 }
 
 func TestBuildModelStorage(t *testing.T) {
-	m := buildModel("abc", "de", fixtureResources(t))
+	m := buildModel("abc", "de", fixtureResources(t), nil)
 	if r := state(m, "pve-abc-s-local-pve1/used_percent"); r.value["value"] != 50.0 {
 		t.Errorf("local used %+v", r)
 	}
@@ -184,7 +184,7 @@ func TestBuildModelOddInput(t *testing.T) {
 		{Type: "node"},
 		{Type: "storage"},
 		{Type: "qemu", Node: "pve1", VMID: 7, Status: "weird"},
-	})
+	}, nil)
 	if len(m.devices) != 1 || m.devices[0].Name != "Virtuelle Maschine 7 (7)" {
 		t.Fatalf("%+v", m.devices)
 	}
@@ -209,5 +209,47 @@ func TestRoundAndPercent(t *testing.T) {
 	}
 	if gib(1<<30) != 1 || gib(1.5*(1<<30)) != 1.5 {
 		t.Error("gib")
+	}
+}
+
+func TestBuildModelCoresAndVersion(t *testing.T) {
+	m := buildModel("abc", "en", fixtureResources(t), map[string]string{"pve1": "8.2.4"})
+	n, _ := deviceByID(m, "pve-abc-n-pve1")
+	vm, _ := deviceByID(m, "pve-abc-qemu-100")
+	lxc, _ := deviceByID(m, "pve-abc-lxc-200")
+	for _, tc := range []struct {
+		d    pluginsdk.Device
+		want float64
+	}{{n, 8}, {vm, 2}, {lxc, 1}} {
+		c := capOf(tc.d, "cpu_cores")
+		if c.Type != pluginsdk.TypeSensor || !c.Diagnostic || c.Attributes["report_on_change"] != true || c.Name != "CPU cores" {
+			t.Errorf("%s cpu_cores cap %+v", tc.d.ExternalID, c)
+		}
+		if r := state(m, tc.d.ExternalID+"/cpu_cores"); r.avail != pluginsdk.Available || r.value["value"] != tc.want {
+			t.Errorf("%s cpu_cores %+v, want %v", tc.d.ExternalID, r, tc.want)
+		}
+	}
+	v := capOf(n, "version")
+	if v.Type != pluginsdk.TypeSensor || !v.Diagnostic || v.Name != "Proxmox version" {
+		t.Errorf("version cap %+v", v)
+	}
+	if r := state(m, "pve-abc-n-pve1/version"); r.value["value"] != "8.2.4" {
+		t.Errorf("version %+v", r)
+	}
+	// The offline node reports no cores and has no known version.
+	o, _ := deviceByID(m, "pve-abc-n-pve2")
+	if capOf(o, "cpu_cores").Key != "" || capOf(o, "version").Key != "" {
+		t.Error("capabilities without data")
+	}
+	// Without versions and cores nothing is created; the old keys stay.
+	m = buildModel("abc", "en", []resource{{Type: "node", Node: "n", Status: "online", MaxMem: 1}, {Type: "qemu", Node: "n", VMID: 3}}, nil)
+	for _, id := range []string{"pve-abc-n-n", "pve-abc-qemu-3"} {
+		d, _ := deviceByID(m, id)
+		if capOf(d, "cpu_cores").Key != "" || capOf(d, "version").Key != "" {
+			t.Errorf("%s: unexpected capability", id)
+		}
+		if capOf(d, "uptime").Key == "" || capOf(d, "memory_total").Key == "" {
+			t.Errorf("%s: existing keys missing", id)
+		}
 	}
 }
