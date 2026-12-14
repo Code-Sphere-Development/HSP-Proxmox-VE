@@ -245,14 +245,15 @@ func (b *builder) guest(r resource) {
 	}
 	diskTotal := b.cap(&dev, "disk_total", pluginsdk.TypeSensor, unit("GiB"), diag)
 	up := b.cap(&dev, "uptime", pluginsdk.TypeSensor, unit("s"))
-	var cores string
-	if r.MaxCPU >= 1 {
-		cores = b.cap(&dev, "cpu_cores", pluginsdk.TypeSensor, diag, onChange)
-	}
 	for _, a := range powerActions {
 		id := b.cap(&dev, a, pluginsdk.TypeButton)
 		b.m.targets[id] = target{kind: kind, node: r.Node, vmid: vmid, action: a}
 		b.m.states[id] = report{avail: pluginsdk.Available}
+	}
+	// Diagnostic values go last, after the buttons.
+	var cores string
+	if r.MaxCPU >= 1 {
+		cores = b.cap(&dev, "cpu_cores", pluginsdk.TypeSensor, diag, onChange)
 	}
 	b.m.devices = append(b.m.devices, dev)
 

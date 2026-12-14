@@ -253,3 +253,24 @@ func TestBuildModelCoresAndVersion(t *testing.T) {
 		}
 	}
 }
+
+// The diagnostic values come last, the first capabilities stay as before
+// (the first one gives the device its icon).
+func TestDiagnosticCapsLast(t *testing.T) {
+	m := buildModel("abc", "en", fixtureResources(t), map[string]string{"pve1": "8.2.4"})
+	first := map[string]string{"pve-abc-n-pve1": "online", "pve-abc-qemu-100": "running", "pve-abc-lxc-200": "running"}
+	for id, key := range first {
+		d, _ := deviceByID(m, id)
+		if d.Capabilities[0].Key != key {
+			t.Errorf("%s: first capability %s, want %s", id, d.Capabilities[0].Key, key)
+		}
+	}
+	vm, _ := deviceByID(m, "pve-abc-qemu-100")
+	if last := vm.Capabilities[len(vm.Capabilities)-1].Key; last != "cpu_cores" {
+		t.Errorf("vm last = %s", last)
+	}
+	n, _ := deviceByID(m, "pve-abc-n-pve1")
+	if k := n.Capabilities; k[len(k)-1].Key != "version" || k[len(k)-2].Key != "cpu_cores" {
+		t.Errorf("node tail = %s, %s", k[len(k)-2].Key, k[len(k)-1].Key)
+	}
+}
